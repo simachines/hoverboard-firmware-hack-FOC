@@ -31,6 +31,7 @@
 #include "BLDC_controller.h"
 #include "rtwtypes.h"
 #include "comms.h"
+#include "cycle_probe.h"
 
 #if defined(DEBUG_I2C_LCD) || defined(SUPPORT_LCD)
 #include "hd44780.h"
@@ -485,7 +486,21 @@ void BLDC_Init(void) {
   rtP_Left.cf_idKp              = CFG_CF_IDKP;
   rtP_Left.cf_iqKi              = CFG_CF_IQKI;
   rtP_Left.cf_iqKp              = CFG_CF_IQKP;
-  rtP_Left.cf_currFilt          = CFG_CF_CURR_FILT;
+  // cf_currFilt was split into per-axis cf_currFilt_q / cf_currFilt_d plus the
+  // reference shapers cf_lpf_q / cf_lpf_d. All four now live in the parameter struct.
+  rtP_Left.cf_currFilt_q        = CFG_CF_CURR_FILT_Q;      // 2-DOF: current-error filter, q axis
+  rtP_Left.cf_currFilt_d        = CFG_CF_CURR_FILT_D;      // 2-DOF: current-error filter, d axis
+#if FeedForwardEnable == 1
+  // Reference shapers only exist in the generated parameter struct when the
+  // feedforward variant is compiled in.
+  rtP_Left.cf_lpf_q             = CFG_CF_LPF_Q;            // 2-DOF: torque-reference shaper, q axis
+  rtP_Left.cf_lpf_d             = CFG_CF_LPF_D;            // 2-DOF: torque-reference shaper, d axis
+#endif
+  rtP_Left.cf_speedgain         = CFG_SPEED_GAIN;          // fixdt(0,16,16) rpm per count over the window
+  rtP_Left.cf_speedfilter       = CFG_SPEED_FILTER;        // averaging window length in samples
+  /* Cascaded speed loop, sized in config.h from J, Kt and the inner bandwidth. */
+  rtP_Left.cf_nKp               = CFG_CF_NKP;              // fixdt(0,16,12) P gain
+  rtP_Left.cf_nKi               = CFG_CF_NKI;              // fixdt(0,16,16) I gain per sample
   #ifdef ENCODER_CPR
   rtP_Left.a_cpr                = ENCODER_CPR;
   rtP_Left.a_fcpr               = FRAC_CPR;
@@ -493,8 +508,18 @@ void BLDC_Init(void) {
   rtP_Left.a_cpr                = 0;
   rtP_Left.a_fcpr               = 0;
   #endif
-  #ifdef FeedForward
-  rtP_Left.ff_gain              = FF_GAIN; //not used anymore
+  #if (FeedForwardEnable == 1)
+  /* 2-DOF feedforward, all derived in config.h from cnt_vlt / L / R / Ts so the
+   * values cannot drift from the bus voltage or the motor parameters.
+   * ff_gain is fixdt(0,16,10); the rest are fixdt(1,32,20).
+   * Guarded on the variant value, not on 'FeedForward': the P struct only
+   * carries these members when the Pi Variant selects FFon (== 1). */
+  rtP_Left.ff_gain              = FF_GAIN;                 // fixdt(0,16,10) R*I term
+  rtP_Left.ff_gain_bemf_rpm     = FF_GAIN_BEMF_RPM;        // fixdt(1,32,20) back-EMF per rpm
+  rtP_Left.ff_gain_Ls           = FF_GAIN_LS;              // fixdt(1,32,20) L*di/dt, q axis
+  rtP_Left.ff_gain_Ls_d         = FF_GAIN_LS_D;            // fixdt(1,32,20) L*di/dt, d axis
+  rtP_Left.ff_gain_dec_Ld_rpm   = FF_GAIN_DEC_LD_RPM;      // fixdt(1,32,20) w_e*Ld*Id into Vq
+  rtP_Left.ff_gain_dec_Lq_rpm   = FF_GAIN_DEC_LQ_RPM;      // fixdt(1,32,20) w_e*Lq*Iq into Vd (subtracted)
   #endif
   
   rtP_Right                     = rtP_Left;     // Copy the Left motor parameters to the Right motor parameters
@@ -515,6 +540,8 @@ void BLDC_Init(void) {
   /* Initialize BLDC controllers */
   BLDC_controller_initialize(rtM_Left);
   BLDC_controller_initialize(rtM_Right);
+
+  cycle_probe_init();
 }
 #if !defined(SW_PWM_RIGHT) && !defined(SW_PWM_LEFT) && !defined(HW_PWM)
 void Input_Lim_Init(void) {     // Input Limitations - ! Do NOT touch !
@@ -787,7 +814,7 @@ void Encoder_X_Align_Start(void) {
   // Convert electrical rotations to mechanical counts and then to per-tick increment*1000:
   // count_increment_x1000 = (ENCODER_X_CPR * 2.0) / (N_POLE_PAIRS * MOVE_TICKS)
   // where MOVE_TICKS = T_MS(1500).
-  encoder_x.count_increment_x1000 = (int32_t)((((int64_t)ENCODER_X_CPR) * 2000) / (((int64_t)N_POLE_PAIRS) * T_MS(1500)));
+  encoder_x.count_increment_x1000 = (int32_t)(((int32_t)ENCODER_X_CPR * 2000) / ((int32_t)N_POLE_PAIRS * (int32_t)T_MS(1500)));
     encoder_x.align_inpTgt = 0; // Start with 0 power, will ramp up
 }
 
@@ -837,7 +864,7 @@ void Encoder_X_Align(void) {
 
     // Update emulated encoder position during movement
     if (elapsed_ticks < move_ms) {
-        int32_t total_increment = ((int64_t)encoder_x.count_increment_x1000 * elapsed_ticks) / 1000;
+        int32_t total_increment = (encoder_x.count_increment_x1000 * (int32_t)elapsed_ticks) / 1000;
     encoder_x.emulated_mech_count = encoder_x.align_ini_pos + total_increment;
     encoder_x.emulated_mech_count = normalize_x_encoder_count(encoder_x.emulated_mech_count);
     } else {
@@ -1059,7 +1086,7 @@ void Encoder_Y_Align_Start(void) {
   // Convert electrical rotations to mechanical counts and then to per-tick increment*1000:
   // count_increment_x1000 = (ENCODER_Y_CPR * 2.0) / (N_POLE_PAIRS * MOVE_TICKS)
   // where MOVE_TICKS = T_MS(1500).
-  encoder_y.count_increment_x1000 = (int32_t)((((int64_t)ENCODER_Y_CPR) * 2000) / (((int64_t)N_POLE_PAIRS) * T_MS(1500)));
+  encoder_y.count_increment_x1000 = (int32_t)(((int32_t)ENCODER_Y_CPR * 2000) / ((int32_t)N_POLE_PAIRS * (int32_t)T_MS(1500)));
     encoder_y.align_inpTgt = 0; // Start with 0 power, will ramp up
 }
 
@@ -1108,7 +1135,7 @@ void Encoder_Y_Align(void) {
 
     // Update emulated encoder position during movement
     if (elapsed_ticks < move_ms) {
-        int32_t total_increment = ((int64_t)encoder_y.count_increment_x1000 * elapsed_ticks) / 1000;
+        int32_t total_increment = (encoder_y.count_increment_x1000 * (int32_t)elapsed_ticks) / 1000;
     encoder_y.emulated_mech_count = encoder_y.align_ini_pos + total_increment;
     encoder_y.emulated_mech_count = normalize_y_encoder_count(encoder_y.emulated_mech_count);
     } else {

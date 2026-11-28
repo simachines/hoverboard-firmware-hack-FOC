@@ -212,6 +212,7 @@
 #define FIXDT_FROM_FLOAT(x, frac)    FIXDT_ROUND_TO_INT((x) * (float)(1U << (frac)))
 #define FIXDT_CLAMP_U16(x)           ((uint16_t)(((x) < 0) ? 0 : (((x) > 65535) ? 65535 : (x))))
 #define FIXDT_CLAMP_S16(x)           ((int16_t)(((x) < -32768) ? -32768 : (((x) > 32767) ? 32767 : (x))))
+#define FIXDT_CLAMP_S32(x)           ((int32_t)(((x) < -2147483647LL) ? -2147483647LL : (((x) > 2147483647LL) ? 2147483647LL : (x))))
 
 //#define BEEPER_OFF
 //#define ENCODER_X
@@ -714,30 +715,41 @@
 ////////////////////////////////////////
 //#define ESTOP_REQUIRE_HOLD           // Require the button to stay pressed for the estop to remain active
 #define ESTOP_ENABLE                //ESTOP functionality enabled
-#define GD32F103Rx                  // define if you are using a GD32F103Rx MCU to set system clock to 108MHz  
+//#define GD32F103Rx                  // define if you are using a GD32F103Rx MCU to set system clock to 108MHz  
 #define HOCP                        // Tie PA6/PB12 hardware over-current signals into TIM1/TIM8 break inputs
 #define BEEPER_OFF                  //use led as beeper
 #define ENCODER_X                   //enable X encoder to right motor
 //#define ENCODER_Y                 //enable Y encoder to left motor
 #define INTBRK_L_EN                 //enable brake resistor control on PHASE A left side driver, do not disable if break reistor is connected 
 //#define EXTBRK_EN                 // enable brake resistor control pin on left uart port, pick PA2 or PA3 below
-//#define CFG_USE_BW_PI_CALC          // use automatic PI gain calculation based on bandwidth, L, R, and VBUS. Comment-out to use manual QP/QI/DP/DI values below.
+#define CFG_USE_BW_PI_CALC          // auto PI gains from bandwidth / L / R / VBUS (block below)
+/* ===== FEEDFORWARD: NOT READY - IN DEVELOPMENT - DO NOT ENABLE ON HARDWARE =====
+ *   a) encoder is 8192 CPR = 13 bits, giving a ~29 rpm speed LSB. Needs a
+ *      higher-resolution read (the MT6835 is 21-bit) or a PLL estimator.
+ *   c) fix the alignment handover so the encoder count is continuous.
+ * Back-Emf is additionally gated by CFG_FF_BEMF_FRACTION, currently 0.0f. */
 //#define FeedForward                 // Experimental, this adds a component to the control output that is proportional to the input command, this can help improve response.
 #ifdef EXTBRK_EN                         
 #define EXTBRK_USE_CH3              // PA2      
 //#define EXTBRK_USE_CH4            // PA3
 #endif
 
-#define BAT_CELLS               6      // battery number of cells. Normal Hoverboard battery: 10s = 36V nominal, 42V full charge. For 36V battery use 10, for 24V use 6, for 48V use 13 etc.
+#define BAT_CELLS               6      // 6S -> 24 V hoverboard battery
+#define CFG_MOTOR_KT            0.6f   // [Nm/A] 9.549/Kv ; Kv=16 rpm/V (15-17 -> 0.56..0.64)
+#define CFG_SPEED_WINDOW        16     // speed averaging window [samples]; 8 makes cf_speedgain clip the fixdt(0,16,16) field
+#undef  N_POLE_PAIRS
+#define N_POLE_PAIRS            15     // [PP] standard hoverboard motor
 #ifdef CFG_USE_BW_PI_CALC
 /*
  * D/Q current-loop PI tuning
  * - Default: use manual QP/QI/DP/DI values.
  * - Optional: define CFG_USE_BW_PI_CALC to auto-compute gains from bandwidth, L, R, and VBUS.
  */
-#define CFG_TARGET_BANDWIDTH_HZ   100.0f                 // [Hz] current-loop target bandwidth
-#define CFG_MOTOR_L_H             0.0004f  // [H] phase inductance 
-#define CFG_MOTOR_R_OHM           0.5f    // [Ohm] phase-to-neutral resistance (one phase)
+#define CFG_TARGET_BANDWIDTH_HZ   75.0f                  // [Hz] current-loop target bandwidth
+#define CFG_TARGET_BANDWIDTH_FF_HZ 100.0f                // [Hz] inner-loop assumption; only used when FeedForward is defined
+#define CFG_TARGET_BANDWIDTH_D_HZ  50.0f                 // [Hz] d-axis loop bandwidth (half of q, as the old DP/DI implied)
+#define CFG_MOTOR_L_H             0.00045f // [H] 0.45 mH as given (if that was phase-to-phase, use 0.000225)
+#define CFG_MOTOR_R_OHM           0.25f  // [Ohm] 0.5 ohm phase-to-phase / 2  (0.6 -> 0.30)
 #else
 //Q axis control gains
 #define QP            0.3f                                  //[-] P gain
@@ -761,12 +773,12 @@
 #endif  
 #define  ENCODER_IC_FILTER       6
 #ifdef ENCODER_X
-#define ENCODER_CPR              65535                 //Enter your ENCODER CPR here
+#define ENCODER_CPR              8192                 //Enter your ENCODER CPR here
 #define ENCODER_X_PPR            (ENCODER_CPR+1)/4     // Pulses per revolution
 #define ALIGNMENT_X_POWER        1638      // [-] Voltage used for sensor alignment. [-16000, 16000]
 #endif
 #ifdef ENCODER_Y
-#define ENCODER_CPR              65535                //Enter your ENCODER CPR here
+#define ENCODER_CPR              8192                //Enter your ENCODER CPR here
 #define ENCODER_Y_PPR            (ENCODER_CPR+1)/4    // Pulses per revolution 
 #define ALIGNMENT_Y_POWER        1638        // [-] Voltage used for sensor alignment. [-16000, 16000]
 #endif
@@ -875,7 +887,7 @@
 #define CFG_TARGET_BANDWIDTH_HZ   300.0f                 // [Hz] current-loop target bandwidth
 #define CFG_MOTOR_L_H             0.0003f  // [H] phase-to-neutral inductance (one phase)
 #define CFG_MOTOR_R_OHM           0.3f    // [Ohm] phase-to-neutral resistance (one phase)
-#define CFG_CURR_FILT_TARGET_MULT 3U    // [-] target multiplier for current filter cutoff frequency relative to bandwidth. Higher value == softer filter. Recommended: 3+.
+#define CFG_CURR_FILT_TARGET_MULT 4U    // [-] target multiplier for current filter cutoff frequency relative to bandwidth. NOTE: cutoff = BW * mult, so a HIGHER value means a HIGHER cutoff = LESS smoothing (weaker filter). Lower it (toward 3) to smooth more. Recommended: 3+.
 #else
 //Q axis control gains
 #define QP            0.3f                                  //[-] P gain
@@ -904,7 +916,11 @@
 #define DC_LINK_WATCHDOG_ENABLE               //Disables the motor without warning incase of under or overvoltage, disable if using hoverboard as vehicle
 #define FIELD_WEAK_ENA           0 
 //#define RC_PWM_RIGHT           0         // Use RC PWM as input on the RIGHT cable. (duty cycle mapped to 0 to -1000, 0, 1000) Number indicates priority for dual-input. Disable DEBUG_SERIAL_USART3!
-#define HW_PWM                   0         // Use hw pwm pin PB5 on left side L_MTR_HALL_PHA  (lowest noise input)
+//#define HW_PWM                 0         // Use hw pwm pin PB5 on left side L_MTR_HALL_PHA  (lowest noise input)
+// NOTE: must stay commented out for TWO_AXIS_VARIANT. HW_PWM shares PB5 with the left encoder
+// (ENCODER_Y), which this variant enables, and the guard below asserts on that pair. Every
+// consumer tests defined(HW_PWM) rather than its value, so "#define HW_PWM 0" would still
+// compile the input path in - the 0 does not disable anything.
 //#define CONTROL_ADC            1         // use ADC as input pn pins PA2 and PA3, cant be used with extbrk on PA2/PA3  
 //#define SW_PWM_RIGHT           0         // Use PWM input capture on PB10 and PB11 (duty cycle mapped to 0 to -16000, 0, 16000)
 //#define SW_PWM_LEFT            0         // Use PWM input capture on PA2 and PA3 (duty cycle mapped to 0 to -16000, 0, 16000)   (cant be use with extbrk on PA2/PA3)
@@ -924,6 +940,11 @@
   //#define DEBUG_SERIAL_USART3         // left sensor cable debug
 #endif
 /* ===================== Setting up Encoder ===================== */
+/* Input-capture filter for the encoder timers. The ONE_AXIS block defines this at 6; any other
+ * variant that enables an encoder needs the same value, so provide a fallback here. */
+#ifndef ENCODER_IC_FILTER
+  #define  ENCODER_IC_FILTER       6
+#endif
 #ifdef ENCODER_CPR
 #define FRAC_CPR ((uint32_t)((1ULL << 32) / (ENCODER_CPR)))
 #endif
@@ -932,10 +953,36 @@
 #define CFG_VBUS_V                ((float)(BAT_CELLS) * 4.0f)
 #endif
 
+/* ================= REFERENCE: model voltage limits (source of truth: init_model.m L83-141) =========
+ * Four distinct quantities live in the model. They are easy to conflate, because two of them share
+ * a name with constants in this file. These are the MODEL's values, for cross-checking:
+ *
+ *                              STM32F103 (64 MHz)   GD32F103 (108 MHz)   meaning
+ *   Vd_max / Vd_max_set              1000                1687           ARR/2, the full half-rail
+ *   Vd_max_margin  (MODEL)            900                1518           90% clamp actually applied
+ *   Vd_offset                         1000                1618           margin + V_duty_bias(100)
+ *   cnt_vlt  [Vq counts per volt]    72.169             121.749           derived from Vd_max_set
+ *
+ * READ THIS BEFORE EDITING THE TWO DEFINES BELOW: the Vd_max_margin in THIS FILE is NOT the
+ * model's Vd_max_margin. It is (Vd_max_set - CFG_V_MARGIN), i.e. 1000-60 / 1687-60, and its only
+ * job is to make CFG_VD_MAX_SET = Vd_max_margin + CFG_V_MARGIN reproduce Vd_max_set exactly. That
+ * sum is what CFG_CNT_VLT is built from, and every PI / feedforward gain scales with it, so the
+ * SUM is the only number that matters. Do NOT "correct" these to 900 / 1518: that drops
+ * CFG_VD_MAX_SET to 960 / 1578 and detunes every gain by 4% (STM32) / 6.5% (GD32) - silently.
+ *
+ * The clamp itself is generated code, not config. BLDC_controller.c hard-codes
+ *     rtDW->VariantMergeForOutportVd_max = 14400  (Q4) ->  900 counts  [STM32]
+ *     rtDW->VariantMergeForOutportVd_max = 24288  (Q4) -> 1518 counts  [GD32]
+ * i.e. the model's 90% margin. It keeps the low-side shunt sampling window open and is NOT
+ * reachable from here, so changing the numbers below cannot move where the output saturates.
+ *
+ * NOTE: CFG_V_MARGIN / CFG_VD_MAX_SET / CFG_CNT_VLT are defined TWICE in this file (#ifndef).
+ * The live pair is the one inside #ifdef CFG_USE_BW_PI_CALC next to the PI gains; the pair beside
+ * the feedforward gains is inert while that switch is on. */
 #ifdef GD32F103Rx
   #define Vd_max_margin         1627.0f
 #else
-  #define Vd_max_margin         880.0f
+  #define Vd_max_margin         940.0f
 #endif
 
 /* Ensure motor parameters exist even when CFG_USE_BW_PI_CALC is disabled */
@@ -947,7 +994,7 @@
 #endif
 
 #ifdef CFG_USE_BW_PI_CALC
-#define CFG_CURR_FILT_TARGET_MULT  3U  // [-] EXACT target REAL multiplier for current filter cutoff frequency. Recommended: 3+.
+#define CFG_CURR_FILT_TARGET_MULT  4U  // [-] EXACT target REAL multiplier for current filter cutoff frequency. Recommended: 3+.
 #define CFG_TARGET_BANDWIDTH_HZ_INT ((int)(CFG_TARGET_BANDWIDTH_HZ + 0.5f)) // [Hz] integer mirror derived from bandwidth
 #define CFG_PI_CONST_2PI          6.28318530717958647692f
 #define CFG_PI_CONST              3.14159265f
@@ -975,16 +1022,36 @@ _Static_assert((CFG_CURR_FILT_TARGET_MULT * CFG_TARGET_BANDWIDTH_HZ_INT) < (PWM_
   #undef DP
   #undef DI
   #undef CFG_CURR_FILT
+/* Voltage scale, exactly as init_model.m computes cnt_vlt:
+ *     cnt_vlt = ((Vd_max_set * 2) / v_bus) * sqrt(3)/2     [Vq counts per volt]
+ * It MUST be defined before the PI gains, because init_model.m builds them from it:
+ *     cf_iqKp = 2*pi*f_bw_q*L_phn * (cnt_vlt / i_sca)
+ * Substituting any other voltage scale here multiplies the open-loop gain by
+ * (chosen scale / cnt_vlt) and therefore moves the REAL bandwidth away from
+ * the requested one. */
+#ifndef CFG_V_MARGIN
+  #define CFG_V_MARGIN               60.0f      // [counts] headroom reserved below Vd_max_set
+#endif
+#ifndef CFG_VD_MAX_SET
+  #define CFG_VD_MAX_SET             (Vd_max_margin + CFG_V_MARGIN)
+#endif
+#ifndef CFG_CNT_VLT
+  #define CFG_CNT_VLT                (((CFG_VD_MAX_SET * 2.0f) / CFG_VBUS_V) * 0.8660254038f)
+#endif
+
 /*
- * Auto formula:
- *   VBUS = BAT_CELLS * 4.2
- *   QP   = 2*pi*Bandwidth*L / VBUS
+ * Auto formula (mirrors init_model.m):
+ *   QP   = 2*pi*f_bw_q*L * (cnt_vlt / i_sca)
  *   QI   = QP * R/L
  */
-  #define QP            ((CFG_PI_CONST_2PI * CFG_TARGET_BANDWIDTH_HZ * CFG_MOTOR_L_H) * (Vd_max_margin/(CFG_VBUS_V*50))) // [-] P gain
+  #define QP            ((CFG_PI_CONST_2PI * CFG_TARGET_BANDWIDTH_HZ * CFG_MOTOR_L_H) * (CFG_CNT_VLT / (float)A2BIT_CONV)) // [-] P gain
   #define QI            (QP * (CFG_MOTOR_R_OHM / CFG_MOTOR_L_H))                                     // [-] I gain
-  #define DP            QP                                                                             // [-] P gain
-  #define DI            QI                                                                             // [-] I gain
+  /* d-axis loop can run at its own (slower) bandwidth; defaults to q */
+  #ifndef CFG_TARGET_BANDWIDTH_D_HZ
+    #define CFG_TARGET_BANDWIDTH_D_HZ CFG_TARGET_BANDWIDTH_HZ
+  #endif
+  #define DP            ((CFG_PI_CONST_2PI * CFG_TARGET_BANDWIDTH_D_HZ * CFG_MOTOR_L_H) * (CFG_CNT_VLT / (float)A2BIT_CONV)) // [-] P gain, d axis
+  #define DI            (DP * (CFG_MOTOR_R_OHM / CFG_MOTOR_L_H))                                     // [-] I gain, d axis
   /* Current measurement low-pass filter coefficient: fixdt(0,16,16) */
   #define CFG_CURR_FILT                (CFG_TS / (CFG_TS + (1.0f / (CFG_PI_CONST_2PI * (CFG_TARGET_BANDWIDTH_HZ * CFG_WARPED_MULT)))))
   #define CFG_CF_CURR_FILT             FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CURR_FILT, 16))
@@ -998,6 +1065,69 @@ _Static_assert((CFG_CURR_FILT_TARGET_MULT * CFG_TARGET_BANDWIDTH_HZ_INT) < (PWM_
   #define CFG_CF_CURR_FILT             FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CURR_FILT, 16))
 #endif
 
+/* ===================== Speed measurement (model "Speed Measurement" block) ===================== */
+/* Averaging window in samples. The generated delay buffer holds at most 128 entries. */
+#ifndef CFG_SPEED_WINDOW
+  #define CFG_SPEED_WINDOW             32
+#endif
+/* Variable delay length in samples; integer parameter in the generated struct. */
+#define CFG_SPEED_FILTER               ((uint8_t)CFG_SPEED_WINDOW)
+/* Speed gain, fixdt(0,16,16): rpm = delta_counts * 60 / (N * Ts * 65536).
+ * Derived from CFG_SPEED_WINDOW so the window and the gain cannot drift apart. */
+#define CFG_SPEED_GAIN                 FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT( \
+                                         60.0f / ((float)CFG_SPEED_WINDOW * (1.0f / (float)PWM_FREQ) * 65536.0f), 16))
+
+/* ===================== 2-DOF current-loop filter coefficients ===================== */
+/*
+ *     w(bw)  = 2*pi*bw*Ts
+ *     m(bw)  = R + R^2*w/2 + R^3*w^2/6 + R^4*w^3/24 + R^5*w^4/120     (R = CFG_FILT_R)
+ *     cf(bw) = Ts / (Ts + 1/(2*pi*(bw*m(bw))))
+ *     cf_currFilt_q = cf(f_bw_q)
+ *     cf_currFilt_d = cf(f_bw_d)
+ */
+#ifdef CFG_USE_BW_PI_CALC
+  #define CFG_WARP_MULT_AT(bw)  (CFG_FILT_R + (CFG_FILT_R*CFG_FILT_R)*(CFG_PI_CONST_2PI*(bw)*CFG_TS)/2.0f + (CFG_FILT_R*CFG_FILT_R*CFG_FILT_R)*((CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS))/6.0f + (CFG_FILT_R*CFG_FILT_R*CFG_FILT_R*CFG_FILT_R)*((CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS))/24.0f + (CFG_FILT_R*CFG_FILT_R*CFG_FILT_R*CFG_FILT_R*CFG_FILT_R)*((CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS)*(CFG_PI_CONST_2PI*(bw)*CFG_TS))/120.0f)
+  #define CFG_CURR_FILT_AT(bw)  (CFG_TS / (CFG_TS + (1.0f / (CFG_PI_CONST_2PI * ((bw) * CFG_WARP_MULT_AT(bw))))))
+  #ifndef CFG_CF_CURR_FILT_Q
+    #define CFG_CF_CURR_FILT_Q    FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CURR_FILT_AT(CFG_TARGET_BANDWIDTH_HZ), 16))
+  #endif
+  #ifndef CFG_CF_CURR_FILT_D
+    #define CFG_CF_CURR_FILT_D    FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CURR_FILT_AT(CFG_TARGET_BANDWIDTH_D_HZ), 16))
+  #endif
+#else
+  #ifndef CFG_CF_CURR_FILT_Q
+    #define CFG_CF_CURR_FILT_Q    CFG_CF_CURR_FILT
+  #endif
+  #ifndef CFG_CF_CURR_FILT_D
+    #define CFG_CF_CURR_FILT_D    CFG_CF_CURR_FILT
+  #endif
+#endif
+/* Torque-reference shaper, exactly as init_model.m computes cf_lpf_q / cf_lpf_d:
+ *     w = 2*pi*f_ff*Ts
+ *     m = 1 + w/2 + w^2/6 + w^3/24 + w^4/120      (pre-warping, multiplier starts at 1)
+ *     a = Ts / (Ts + 1/(2*pi*f_ff*m))
+ * This coefficient sets dIref per sample, i.e. exactly what the L*di/dt
+ * feedforward sees, so it must follow CFG_TARGET_BANDWIDTH_FF_HZ and NOT the
+ * current-loop bandwidth. Slower shaper => smaller dIref => smaller FF demand. */
+#ifdef CFG_USE_BW_PI_CALC
+  #define CFG_LPF_WARP_Z             (CFG_PI_CONST_2PI * CFG_TARGET_BANDWIDTH_FF_HZ * CFG_TS)
+  #define CFG_LPF_WARP_MULT          (1.0f + (CFG_LPF_WARP_Z)/2.0f + (CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)/6.0f + (CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)/24.0f + (CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)*(CFG_LPF_WARP_Z)/120.0f)
+  #define CFG_LPF                    (CFG_TS / (CFG_TS + (1.0f / (CFG_PI_CONST_2PI * (CFG_TARGET_BANDWIDTH_FF_HZ * CFG_LPF_WARP_MULT)))))
+  #ifndef CFG_CF_LPF_Q
+    #define CFG_CF_LPF_Q             FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_LPF, 16))
+  #endif
+  #ifndef CFG_CF_LPF_D
+    #define CFG_CF_LPF_D             FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_LPF, 16))
+  #endif
+#else
+  #ifndef CFG_CF_LPF_Q
+    #define CFG_CF_LPF_Q             CFG_CF_CURR_FILT
+  #endif
+  #ifndef CFG_CF_LPF_D
+    #define CFG_CF_LPF_D             CFG_CF_CURR_FILT
+  #endif
+#endif
+
 /* Final integrator scaling after all QI/DI overrides */
 #define QaI              (float)(QI/(PWM_FREQ))      //Integrator scaling//
 #define DaI              (float)(DI/(PWM_FREQ))      //Integrator scaling//
@@ -1008,14 +1138,114 @@ _Static_assert((CFG_CURR_FILT_TARGET_MULT * CFG_TARGET_BANDWIDTH_HZ_INT) < (PWM_
 #define CFG_CF_IQKI                    FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(QaI, 16))
 #define CFG_CF_IDKI                    FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(DaI, 16))
 
-/* ===================== Setting up FeedForward Gain( not used anymore) ===================== */
-#ifdef FeedForward
-#define FeedForwardEnable     1
-#define FF_GAIN_REAL                 (((((CFG_MOTOR_R_OHM) / (float)A2BIT_CONV) * ((Vd_max_margin * 2.0f) / CFG_VBUS_V)))) * 0.25f
-#define FF_GAIN                      FIXDT_CLAMP_S16(FIXDT_FROM_FLOAT(FF_GAIN_REAL, 12))
-#else
-#define FeedForwardEnable     0  
+/* ===================== Feedforward gains (mirrors init_model.m) =====================
+ * IN DEVELOPMENT - read the "FEEDFORWARD: NOT READY" status note next to the
+ * FeedForward toggle at the top of this file before enabling any of these.
+ * The single shared primitive is cnt_vlt, the conversion from bus volts to
+ * Vd/Vq counts:
+ *     cnt_vlt = ((Vd_max_set*2) / v_bus) * (sqrt(3)/2)     [counts per volt]
+ * with Vd_max_set = Vd_max_margin + V_MARGIN, because the model reserves the
+ * margin before the clamp. EVERY gain expressed in Vq counts must be derived
+ * from cnt_vlt, since it scales as 1/v_bus
+ */
+#ifndef CFG_TS
+  #define CFG_TS                     (1.0f / (float)PWM_FREQ)
 #endif
+/* INERT while CFG_USE_BW_PI_CALC is defined - the live copy of the next three defines sits beside
+ * the PI gains higher up. See "REFERENCE: model voltage limits" there for the model's true values. */
+#ifndef CFG_V_MARGIN
+  #define CFG_V_MARGIN               60.0f      // [counts] headroom reserved below Vd_max_set
+#endif
+#ifndef CFG_MOTOR_KT
+  #define CFG_MOTOR_KT               0.5f        // [Nm/A] torque constant (must match the plant)
+#endif
+#ifndef CFG_MOTOR_J
+  #define CFG_MOTOR_J                0.003f      // [kg m^2] inertia, measured in the LIGHTEST state
+#endif
+
+#ifndef CFG_VD_MAX_SET
+  #define CFG_VD_MAX_SET           (Vd_max_margin + CFG_V_MARGIN)
+#endif
+#ifndef CFG_CNT_VLT
+  #define CFG_CNT_VLT              (((CFG_VD_MAX_SET * 2.0f) / CFG_VBUS_V) * 0.8660254038f)
+#endif
+#define CFG_W_E_PER_RPM            ((float)N_POLE_PAIRS * 0.10471975512f)   /* 2*pi/60 */
+
+/* R*I feedforward: Vq counts per iq count.  fixdt(0,16,10) */
+#define FF_GAIN_REAL               ((CFG_MOTOR_R_OHM / (float)A2BIT_CONV) * CFG_CNT_VLT)
+#define FF_GAIN                    FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(FF_GAIN_REAL, 10))
+
+/* Back-EMF feedforward: Vq counts per rpm.  fixdt(1,32,20)
+ * ZEROED ON PURPOSE (CFG_FF_BEMF_FRACTION = 0).*/
+#define FF_GAIN_BEMF_RPM_REAL      ((CFG_MOTOR_KT / 1.5f) * 0.10471975512f * CFG_CNT_VLT)
+#ifndef CFG_FF_BEMF_FRACTION
+  #define CFG_FF_BEMF_FRACTION     0.0f
+#endif
+#define FF_GAIN_BEMF_RPM           FIXDT_CLAMP_S32(FIXDT_FROM_FLOAT(FF_GAIN_BEMF_RPM_REAL * CFG_FF_BEMF_FRACTION, 20))
+
+/* L*di/dt feedforward: Vq counts per (A/sample).  fixdt(1,32,20)
+ * The 1/Ts is folded in here so there is no divide at runtime. */
+#define FF_GAIN_LS_REAL            ((CFG_MOTOR_L_H / (float)A2BIT_CONV) * CFG_CNT_VLT / CFG_TS)
+#define FF_GAIN_LS                 FIXDT_CLAMP_S32(FIXDT_FROM_FLOAT(FF_GAIN_LS_REAL, 20))
+#define FF_GAIN_LS_D_REAL          FF_GAIN_LS_REAL
+#define FF_GAIN_LS_D               FF_GAIN_LS
+
+/* Cross-coupling: counts per (rpm * current count).  fixdt(1,32,20)
+ * w_e is folded in so the model only needs n_mot * shaped current reference.
+ * Ld enters Vq (added), Lq enters Vd (subtracted) - hence the sign difference. */
+#define FF_GAIN_DEC_L_REAL         ((CFG_MOTOR_L_H / (float)A2BIT_CONV) * CFG_CNT_VLT)
+#define FF_GAIN_DEC_LD_RPM_REAL    ( (CFG_W_E_PER_RPM) * FF_GAIN_DEC_L_REAL)
+#define FF_GAIN_DEC_LQ_RPM_REAL    (-(CFG_W_E_PER_RPM) * FF_GAIN_DEC_L_REAL)
+#define FF_GAIN_DEC_LD_RPM         FIXDT_CLAMP_S32(FIXDT_FROM_FLOAT(FF_GAIN_DEC_LD_RPM_REAL, 20))
+#define FF_GAIN_DEC_LQ_RPM         FIXDT_CLAMP_S32(FIXDT_FROM_FLOAT(FF_GAIN_DEC_LQ_RPM_REAL, 20))
+
+/* The bare FeedForward toggle near the top of this file becomes the numeric
+ * FeedForwardEnable the generated code needs. Defining FeedForwardEnable anywhere
+ * else is a mistake: if it ended up undefined, the generated BLDC_controller.h
+ * would silently turn it back into 1. */
+#ifdef FeedForward
+  #define FeedForwardEnable     1
+#else
+  #define FeedForwardEnable     0
+#endif
+
+/* ===================== Speed loop, cascaded on the torque loop =====================
+ * Plant from iq counts to speed counts is a pure integrator:
+ *     d(speed_counts)/dt = G * iq_counts,   G = cnt_w*Kt/(J*i_sca)   [1/s]
+ * The mechanical pole -b/J sits far below crossover, so it is neglected.
+ * Design: crossover spd_sep below the INNER loop, PI zero at w_c/spd_alpha.
+ * With the feedforward enabled the target path runs at the shaper rate, so the
+ * inner loop is as fast as whichever is higher; with FF off only the plain
+ * current-loop bandwidth applies.
+ */
+#ifndef CFG_SPD_SEP
+  #define CFG_SPD_SEP                10.0f
+#endif
+#ifndef CFG_SPD_ALPHA
+  #define CFG_SPD_ALPHA              5.0f
+#endif
+#ifndef CFG_TARGET_BANDWIDTH_FF_HZ
+  #define CFG_TARGET_BANDWIDTH_FF_HZ CFG_TARGET_BANDWIDTH_HZ
+#endif
+#ifndef CFG_TARGET_BANDWIDTH_HZ
+  #define CFG_TARGET_BANDWIDTH_HZ   100.0f    /* fallback if the variant does not define it */
+#endif
+/* The comparison must happen in C, not the preprocessor: CFG_TARGET_BANDWIDTH_HZ
+ * is a float literal, which #if cannot evaluate. */
+#if (FeedForwardEnable == 1)
+  #define CFG_SPD_INNER_HZ           ((CFG_TARGET_BANDWIDTH_FF_HZ > CFG_TARGET_BANDWIDTH_HZ) ? \
+                                      CFG_TARGET_BANDWIDTH_FF_HZ : CFG_TARGET_BANDWIDTH_HZ)
+#else
+  #define CFG_SPD_INNER_HZ           CFG_TARGET_BANDWIDTH_HZ
+#endif
+#define CFG_CNT_W                  (16.0f * 60.0f / 6.28318530718f)   /* counts per rad/s (speed is fixdt(1,16,4) rpm) */
+#define CFG_SPD_G                  (CFG_CNT_W * CFG_MOTOR_KT / (CFG_MOTOR_J * (float)A2BIT_CONV))
+#define CFG_SPD_WC                 (6.28318530718f * CFG_SPD_INNER_HZ / CFG_SPD_SEP)
+/* cf_nKp is fixdt(0,16,12), cf_nKi fixdt(0,16,16) per sample */
+#define CFG_CF_NKP_REAL            (CFG_SPD_WC / CFG_SPD_G)
+#define CFG_CF_NKI_REAL            (CFG_CF_NKP_REAL * (CFG_SPD_WC / CFG_SPD_ALPHA) / (float)PWM_FREQ)
+#define CFG_CF_NKP                 FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CF_NKP_REAL, 12))
+#define CFG_CF_NKI                 FIXDT_CLAMP_U16(FIXDT_FROM_FLOAT(CFG_CF_NKI_REAL, 16))
 
 
 // ########################### UART SETIINGS ############################

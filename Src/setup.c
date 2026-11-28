@@ -535,7 +535,7 @@ SET_BIT(DBGMCU->CR,DBGMCU_CR_DBG_TIM8_STOP);
 
   htim_right.Instance               = RIGHT_TIM;
   htim_right.Init.Prescaler         = 0;
-  htim_right.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED3;
+  htim_right.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED1;
   htim_right.Init.Period            = pwmPeriodCounts;
   htim_right.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_right.Init.RepetitionCounter = 0;
@@ -572,7 +572,7 @@ SET_BIT(DBGMCU->CR,DBGMCU_CR_DBG_TIM8_STOP);
 
   htim_left.Instance               = LEFT_TIM;
   htim_left.Init.Prescaler         = 0;
-  htim_left.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED3;
+  htim_left.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED1;
   htim_left.Init.Period            = pwmPeriodCounts;
   htim_left.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_left.Init.RepetitionCounter = 0;

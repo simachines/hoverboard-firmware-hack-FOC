@@ -27,6 +27,7 @@
 #include "setup.h"
 #include "config.h"
 #include "util.h"
+#include "cycle_probe.h"
 
 
 
@@ -50,8 +51,6 @@ extern ExtY rtY_Right;                  /* External outputs */
 // ###############################################################################
 
 
-
-static int16_t pwm_margin;              /* This margin allows to have a window in the PWM signal for proper FOC Phase currents measurement */
 
 extern uint8_t ctrlModReq;
 static int16_t curDC_max = (I_DC_MAX * A2BIT_CONV);
@@ -115,6 +114,9 @@ uint8_t BLDC_CurrentOffsetCalDone(void) {
 void DMA1_Channel1_IRQHandler(void) {
 
   DMA1->IFCR = DMA_IFCR_CTCIF1;
+  #ifdef CYCLE_PROBE
+  uint32_t t_isr = cycle_probe_begin();
+  #endif
   // HAL_GPIO_WritePin(LED_PORT, LED_PIN, 1);
   // HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
 
@@ -231,13 +233,6 @@ void DMA1_Channel1_IRQHandler(void) {
       buzzerPrev = 0;
   }
 
-  // Adjust pwm_margin depending on the selected Control Type
-  if (rtP_Left.z_ctrlTypSel == FOC_CTRL) {
-    pwm_margin = 59;
-  } else {
-    pwm_margin = 0;
-  }
-
   // ############################### MOTOR CONTROL ###############################
   #ifndef INTBRK_L_EN
   int ul, vl, wl;
@@ -292,16 +287,16 @@ void DMA1_Channel1_IRQHandler(void) {
     #endif
     
     /* Step the controller */
-    #ifdef MOTOR_LEFT_ENA    
+    #ifdef MOTOR_LEFT_ENA
     BLDC_controller_step(rtM_Left);
     #endif
 
 
     #ifndef INTBRK_L_EN
     /* Get motor outputs here */
-    ul            = (uint16_t)CLAMP(rtY_Left.DC_phaA + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
-    vl            = (uint16_t)CLAMP(rtY_Left.DC_phaB + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
-    wl            = (uint16_t)CLAMP(rtY_Left.DC_phaC + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
+    ul            = rtY_Left.DC_phaA;
+    vl            = rtY_Left.DC_phaB;
+    wl            = rtY_Left.DC_phaC;
   // errCodeLeft  = rtY_Left.z_errCode;
   // motSpeedLeft = rtY_Left.n_mot;
   // motAngleLeft = rtY_Left.a_elecAngle;
@@ -404,13 +399,31 @@ void DMA1_Channel1_IRQHandler(void) {
     
     /* Step the controller */
     #ifdef MOTOR_RIGHT_ENA
+    #ifdef CYCLE_PROBE
+    {
+      /*forces enable so the FOC path executes; the probe build must not be flashed to a live rig.*/
+      uint32_t t_cyc;
+      rtU_Right.b_motEna = 1;
+      t_cyc = cycle_probe_begin();
+      BLDC_controller_step(rtM_Right);
+      cycle_probe_end(t_cyc);
+    }
+    #else
     BLDC_controller_step(rtM_Right);
     #endif
+    #endif
 
-    /* Get motor outputs here */
-    ur            = (uint16_t)CLAMP(rtY_Right.DC_phaA + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
-    vr            = (uint16_t)CLAMP(rtY_Right.DC_phaB + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
-    wr            = (uint16_t)CLAMP(rtY_Right.DC_phaC + pwm_res / 2 - pwm_margin, 0, pwm_res-pwm_margin);
+    /* Get motor outputs here.
+       The model already emits the final timer compare value: it shifts its
+       fixdt(1,16,4) duty by 4 and adds the duty offset of the selected MCU
+       (1618 GD32 / 1000 STM32), after clamping |Vdq| to the model limit. The
+       offset is biased low on purpose so the low-side current-sampling window
+       is as wide as possible at the most positive phase voltage.
+       No offset and no clamp is therefore needed on this side.
+       saves 60 cycles. */
+    ur            = rtY_Right.DC_phaA;
+    vr            = rtY_Right.DC_phaB;
+    wr            = rtY_Right.DC_phaC;
  // errCodeRight  = rtY_Right.z_errCode;
  // motSpeedRight = rtY_Right.n_mot;
  // motAngleRight = rtY_Right.a_elecAngle;
@@ -471,6 +484,9 @@ void DMA1_Channel1_IRQHandler(void) {
   }
   #endif
   /* Indicate task complete */
+  #ifdef CYCLE_PROBE
+  cycle_probe_end_isr(t_isr);
+  #endif
   OverrunFlag = false;
  
  // ###############################################################################

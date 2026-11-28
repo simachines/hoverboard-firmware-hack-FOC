@@ -3,9 +3,9 @@
  *
  * Code generated for Simulink model 'BLDC_controller'.
  *
- * Model version                  : 16.101
+ * Model version                  : 16.220
  * Simulink Coder version         : 25.1 (R2025a) 21-Nov-2024
- * C/C++ source code generated on : Sat Aug 22 16:19:28 2026
+ * C/C++ source code generated on : Sat Nov 28 17:03:21 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -18,27 +18,82 @@
 /* Block parameters (default storage) */
 P rtP_Left = {
   /* Variable: dV_openRate
-   * Referenced by: '<S53>/dV_openRate'
+   * Referenced by: '<S49>/dV_openRate'
    */
   3932,
 
-  /* Variable: a_fcpr
-   * Referenced by: '<S15>/Constant3'
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain_Ls
+   * Referenced by: '<S96>/dL_gain'
    */
-  65537U,
+  11351168,
+
+#endif
+
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain_Ls_d
+   * Referenced by: '<S165>/dL_gain'
+   */
+  11351168,
+
+#endif
+
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain_bemf_rpm
+   * Referenced by: '<S96>/bemf_gain'
+   */
+  3169844,
+
+#endif
+
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain_dec_Ld_rpm
+   * Referenced by: '<S96>/dec_Ld_gain'
+   */
+  1070,
+
+#endif
+
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain_dec_Lq_rpm
+   * Referenced by: '<S165>/dec_Lq_gain'
+   */
+  -1070,
+
+#endif
+
+  /* Variable: cf_speedgain
+   * Referenced by: '<S14>/Constant'
+   */
+  15625U,
+
+  /* Variable: a_fcpr
+   * Referenced by: '<S10>/Constant3'
+   */
+  65536U,
+
+  /* Variable: a_cpr
+   * Referenced by: '<S10>/Constant'
+   */
+  65536U,
 
   /* Variable: t_errDequal
-   * Referenced by: '<S36>/t_errDequal'
+   * Referenced by: '<S32>/t_errDequal'
    */
   30000U,
 
   /* Variable: dz_cntTrnsDetHi
-   * Referenced by: '<S21>/dz_cntTrnsDet'
+   * Referenced by: '<S31>/dz_cntTrnsDet'
    */
   40,
 
   /* Variable: dz_cntTrnsDetLo
-   * Referenced by: '<S21>/dz_cntTrnsDet'
+   * Referenced by: '<S31>/dz_cntTrnsDet'
    */
   20,
 
@@ -49,163 +104,170 @@ P rtP_Left = {
 
   /* Variable: z_maxCntRst
    * Referenced by:
-   *   '<S13>/z_maxCntRst'
-   *   '<S13>/z_maxCntRst2'
-   *   '<S13>/UnitDelay3'
-   *   '<S21>/z_counter'
+   *   '<S26>/z_maxCntRst'
+   *   '<S26>/z_maxCntRst2'
+   *   '<S26>/UnitDelay3'
+   *   '<S31>/z_counter'
    */
   2000,
 
-#if FeedForwardEnable == 1
-
-  /* Variable: ff_gain
-   * Referenced by:
-   *   '<S85>/Input'
-   *   '<S86>/Input'
-   */
-  1388,
-
-#endif
-
   /* Variable: a_phaAdvMax
-   * Referenced by: '<S61>/a_phaAdvMax'
+   * Referenced by: '<S57>/a_phaAdvMax'
    */
   400,
 
   /* Variable: i_max
    * Referenced by:
-   *   '<S52>/i_max'
-   *   '<S231>/i_max'
+   *   '<S48>/i_max'
+   *   '<S233>/i_max'
    */
   17600,
 
   /* Variable: id_fieldWeakMax
-   * Referenced by: '<S61>/id_fieldWeakMax'
+   * Referenced by: '<S57>/id_fieldWeakMax'
    */
   4000,
 
   /* Variable: n_commAcvLo
-   * Referenced by: '<S13>/n_commDeacv'
+   * Referenced by: '<S26>/n_commDeacv'
    */
   240,
 
   /* Variable: n_commDeacvHi
-   * Referenced by: '<S13>/n_commDeacv'
+   * Referenced by: '<S26>/n_commDeacv'
    */
   480,
 
   /* Variable: n_fieldWeakAuthHi
-   * Referenced by: '<S61>/n_fieldWeakAuthHi'
+   * Referenced by: '<S57>/n_fieldWeakAuthHi'
    */
   4800,
 
   /* Variable: n_fieldWeakAuthLo
-   * Referenced by: '<S61>/n_fieldWeakAuthLo'
+   * Referenced by: '<S57>/n_fieldWeakAuthLo'
    */
   1600,
 
   /* Variable: n_max
    * Referenced by:
-   *   '<S52>/n_max'
-   *   '<S231>/n_max'
+   *   '<S48>/n_max'
+   *   '<S233>/n_max'
    */
-  31200,
+  24000,
 
   /* Variable: n_stdStillDet
-   * Referenced by: '<S13>/n_stdStillDet'
+   * Referenced by:
+   *   '<S10>/n_stdStillDet'
+   *   '<S26>/n_stdStillDet'
    */
   48,
 
   /* Variable: r_errInpTgtThres
-   * Referenced by: '<S36>/r_errInpTgtThres'
+   * Referenced by: '<S32>/r_errInpTgtThres'
    */
   9600,
 
   /* Variable: r_fieldWeakHi
-   * Referenced by: '<S61>/r_fieldWeakHi'
+   * Referenced by: '<S57>/r_fieldWeakHi'
    */
   16000,
 
   /* Variable: r_fieldWeakLo
-   * Referenced by: '<S61>/r_fieldWeakLo'
+   * Referenced by: '<S57>/r_fieldWeakLo'
    */
   12000,
+
+#if FeedForwardEnable == 1
+
+  /* Variable: ff_gain
+   * Referenced by:
+   *   '<S96>/Gain'
+   *   '<S165>/Gain'
+   */
+  370U,
+
+#endif
 
   /* Variable: cf_nKp
    * Referenced by: '<S84>/cf_nKp'
    */
-  0U,
+  421U,
 
   /* Variable: cf_idKi
    * Referenced by: '<S86>/cf_idKi2'
    */
-  8374U,
+  111U,
 
   /* Variable: cf_iqKi
    * Referenced by: '<S85>/cf_iqKi1'
    */
-  8374U,
+  223U,
 
-  /* Variable: cf_currFilt
-   * Referenced by: '<S69>/cf_currFilt'
+  /* Variable: cf_currFilt_d
+   * Referenced by:
+   *   '<S65>/cf_currFilt_d'
+   *   '<S165>/cf_currFilt_d'
    */
-  45351U,
+  4760U,
+
+  /* Variable: cf_currFilt_q
+   * Referenced by:
+   *   '<S65>/cf_currFilt_q'
+   *   '<S96>/cf_currFilt_q'
+   */
+  9174U,
 
   /* Variable: cf_iqKiLimProt
    * Referenced by:
-   *   '<S235>/cf_iqKiLimProt'
-   *   '<S238>/cf_iqKiLimProt'
+   *   '<S237>/cf_iqKiLimProt'
+   *   '<S240>/cf_iqKiLimProt'
    */
-  236U,
+  708U,
+
+  /* Variable: cf_lpf_d
+   * Referenced by: '<S75>/cf_lpf_d'
+   */
+  2425U,
+
+  /* Variable: cf_lpf_q
+   * Referenced by: '<S75>/cf_lpf_q'
+   */
+  2425U,
 
   /* Variable: cf_nKi
    * Referenced by: '<S84>/cf_nKi'
    */
-  59U,
+  5U,
 
   /* Variable: cf_nKiLimProt
    * Referenced by:
-   *   '<S236>/cf_nKiLimProt'
    *   '<S238>/cf_nKiLimProt'
+   *   '<S240>/cf_nKiLimProt'
    */
-  79U,
+  236U,
 
   /* Variable: cf_idKp
    * Referenced by: '<S86>/cf_idKp2'
    */
-  1603U,
+  52U,
 
   /* Variable: cf_iqKp
    * Referenced by: '<S85>/cf_iqKp1'
    */
-  1603U,
-
-  /* Variable: a_cpr
-   * Referenced by: '<S15>/Constant'
-   */
-  65535U,
+  104U,
 
   /* Variable: cf_speedCoef
-   * Referenced by: '<S21>/cf_speedCoef'
+   * Referenced by: '<S31>/cf_speedCoef'
    */
-  41667U,
-
-  /* Variable: n_polePairs
-   * Referenced by: '<S15>/n_polePairs1'
-   */
-  4U,
+  11111U,
 
   /* Variable: t_errQual
-   * Referenced by: '<S36>/t_errQual'
+   * Referenced by: '<S32>/t_errQual'
    */
   4000U,
 
   /* Variable: b_angleMeasEna
-   * Referenced by:
-   *   '<S3>/b_angleMeasEna'
-   *   '<S13>/b_angleMeasEna'
-   *   '<S13>/b_angleMeasEna1'
-   *   '<S13>/b_angleMeasEna2'
+   * Referenced by: '<S3>/b_angleMeasEna'
    */
   true,
 
@@ -222,9 +284,19 @@ P rtP_Left = {
   /* Variable: b_fieldWeakEna
    * Referenced by:
    *   '<S6>/b_fieldWeakEna'
-   *   '<S308>/b_fieldWeakEna'
+   *   '<S313>/b_fieldWeakEna'
    */
   false,
+
+  /* Variable: cf_speedfilter
+   * Referenced by: '<S10>/cf_speedfilter'
+   */
+  16U,
+
+  /* Variable: n_polePairs
+   * Referenced by: '<S10>/n_polePairs'
+   */
+  15U,
 
   /* Variable: z_ctrlTypSel
    * Referenced by: '<S1>/z_ctrlTypSel'
@@ -232,7 +304,7 @@ P rtP_Left = {
   2U,
 
   /* Variable: z_selPhaCurMeasABC
-   * Referenced by: '<S68>/z_selPhaCurMeasABC'
+   * Referenced by: '<S64>/z_selPhaCurMeasABC'
    */
   2U
 };
@@ -240,7 +312,7 @@ P rtP_Left = {
 /* Constant parameters (default storage) */
 const ConstP rtConstP = {
   /* Computed Parameter: r_sin_M1_1_Table
-   * Referenced by: '<S71>/r_sin_M1'
+   * Referenced by: '<S67>/r_sin_M1'
    */
   { 8192, 8682, 9162, 9630, 10087, 10531, 10963, 11381, 11786, 12176, 12551,
     12911, 13255, 13583, 13894, 14189, 14466, 14726, 14968, 15191, 15396, 15582,
@@ -261,7 +333,7 @@ const ConstP rtConstP = {
     2280, 2845, 3406, 3964, 4516, 5063, 5604, 6138, 6664, 7182, 7692, 8192 },
 
   /* Computed Parameter: r_cos_M1_1_Table
-   * Referenced by: '<S71>/r_cos_M1'
+   * Referenced by: '<S67>/r_cos_M1'
    */
   { 14189, 13894, 13583, 13255, 12911, 12551, 12176, 11786, 11381, 10963, 10531,
     10087, 9630, 9162, 8682, 8192, 7692, 7182, 6664, 6138, 5604, 5063, 4516,
@@ -282,7 +354,7 @@ const ConstP rtConstP = {
     16026, 15897, 15749, 15582, 15396, 15191, 14968, 14726, 14466, 14189 },
 
   /* Computed Parameter: r_sin3PhaA_M1_Table
-   * Referenced by: '<S307>/r_sin3PhaA_M1'
+   * Referenced by: '<S310>/r_sin3PhaA_M1'
    */
   { -13091, -13634, -14126, -14565, -14953, -15289, -15577, -15816, -16009,
     -16159, -16269, -16340, -16377, -16383, -16362, -16317, -16253, -16172,
@@ -304,7 +376,7 @@ const ConstP rtConstP = {
     -9623, -10411, -11154, -11849, -12496, -13091 },
 
   /* Computed Parameter: r_sin3PhaB_M1_Table
-   * Referenced by: '<S307>/r_sin3PhaB_M1'
+   * Referenced by: '<S310>/r_sin3PhaB_M1'
    */
   { 15172, 15180, 15206, 15248, 15306, 15377, 15461, 15555, 15656, 15762, 15870,
     15977, 16079, 16172, 16253, 16317, 16362, 16383, 16377, 16340, 16269, 16159,
@@ -326,7 +398,7 @@ const ConstP rtConstP = {
     15377, 15306, 15248, 15206, 15180, 15172 },
 
   /* Computed Parameter: r_sin3PhaC_M1_Table
-   * Referenced by: '<S307>/r_sin3PhaC_M1'
+   * Referenced by: '<S310>/r_sin3PhaC_M1'
    */
   { -13091, -12496, -11849, -11154, -10411, -9623, -8791, -7921, -7014, -6075,
     -5107, -4115, -3104, -2077, -1041, 0, 1041, 2077, 3104, 4115, 5107, 6075,
@@ -350,32 +422,31 @@ const ConstP rtConstP = {
 #if mcu_model == 1
 
   /* Computed Parameter: GD32_Vq_max_M1_Table
-   * Referenced by: '<S297>/GD32_Vq_max_M1'
+   * Referenced by: '<S299>/GD32_Vq_max_M1'
    */
-  { 26032, 26030, 26024, 26014, 26001, 25983, 25961, 25935, 25906, 25872, 25835,
-    25793, 25747, 25697, 25644, 25586, 25524, 25457, 25387, 25312, 25233, 25150,
-    25062, 24970, 24873, 24772, 24667, 24556, 24441, 24322, 24197, 24068, 23933,
-    23794, 23649, 23499, 23344, 23184, 23017, 22845, 22668, 22484, 22294, 22098,
-    21896, 21687, 21471, 21248, 21018, 20780, 20534, 20281, 20019, 19749, 19470,
-    19181, 18882, 18573, 18254, 17922, 17579, 17223, 16853, 16469, 16070, 15653,
-    15219, 14765, 14289, 13789, 13263, 12707, 12117, 11488, 10813, 10083, 9285,
-    8399, 7393, 6212, 4723, 2412 },
+  { 24288, 24286, 24280, 24269, 24254, 24235, 24212, 24184, 24153, 24117, 24076,
+    24032, 23983, 23929, 23871, 23809, 23742, 23671, 23595, 23515, 23430, 23340,
+    23245, 23146, 23042, 22933, 22819, 22699, 22575, 22445, 22310, 22170, 22024,
+    21872, 21715, 21551, 21382, 21207, 21025, 20836, 20641, 20439, 20231, 20014,
+    19790, 19559, 19319, 19071, 18814, 18548, 18273, 17988, 17692, 17386, 17068,
+    16738, 16395, 16038, 15666, 15279, 14875, 14453, 14010, 13546, 13057, 12541,
+    11994, 11412, 10789, 10118, 9389, 8585, 7685, 6650, 5400, 3729 },
 
 #endif
 
 #if mcu_model == 0
 
   /* Computed Parameter: STM32_Vq_max_M1_Table
-   * Referenced by: '<S298>/STM32_Vq_max_M1'
+   * Referenced by: '<S300>/STM32_Vq_max_M1'
    */
-  { 15040, 15032, 15009, 14971, 14917, 14847, 14762, 14660, 14542, 14406, 14253,
-    14083, 13893, 13684, 13455, 13205, 12931, 12634, 12311, 11959, 11578, 11162,
-    10709, 10214, 9669, 9067, 8394, 7632, 6750, 5695, 4341, 2188 },
+  { 14400, 14392, 14368, 14328, 14271, 14199, 14109, 14003, 13879, 13737, 13576,
+    13397, 13198, 12978, 12736, 12471, 12181, 11865, 11520, 11144, 10733, 10284,
+    9790, 9245, 8640, 7960, 7184, 6277, 5170, 3687, 0 },
 
 #endif
 
   /* Computed Parameter: iq_maxSca_M1_Table
-   * Referenced by: '<S231>/iq_maxSca_M1'
+   * Referenced by: '<S233>/iq_maxSca_M1'
    */
   { 65535U, 65533U, 65523U, 65507U, 65484U, 65454U, 65418U, 65375U, 65326U,
     65270U, 65208U, 65139U, 65063U, 64980U, 64891U, 64795U, 64693U, 64583U,
@@ -390,15 +461,15 @@ const ConstP rtConstP = {
     28633U, 27244U, 25762U, 24173U, 22452U, 20567U, 18468U, 16071U, 13214U,
     9492U },
 
-  /* Computed Parameter: z_commutMap_M1_table
-   * Referenced by: '<S305>/z_commutMap_M1'
-   */
-  { -1, 1, 0, -1, 0, 1, 0, -1, 1, 1, -1, 0, 1, 0, -1, 0, 1, -1 },
-
   /* Computed Parameter: vec_hallToPos_Value
-   * Referenced by: '<S11>/vec_hallToPos'
+   * Referenced by: '<S24>/vec_hallToPos'
    */
-  { 0, 2, 0, 1, 4, 3, 5, 0 }
+  { 0, 2, 0, 1, 4, 3, 5, 0 },
+
+  /* Computed Parameter: z_commutMap_M1_table
+   * Referenced by: '<S307>/z_commutMap_M1'
+   */
+  { -1, 1, 0, -1, 0, 1, 0, -1, 1, 1, -1, 0, 1, 0, -1, 0, 1, -1 }
 };
 
 /*
