@@ -30,3 +30,12 @@ Read before editing or reviewing.
 - Preserve public headers: do not rename or remove symbols declared in `Inc/*.h` without explicit instruction.
 - Avoid introducing dynamic memory allocation; the code is embedded and uses static/global structures.
 - When suggesting patches, provide minimal diffs, reference the exact file paths and line ranges, and include a short justification and any measurable impact (size, stack, cycles) if applicable.
+
+**Hardware debugging (SWD / OpenOCD / ST-LINK)**
+- **NEVER close an OpenOCD session with `reset run`, `reset`, or `reset halt`. Always end with `-c "resume" -c "shutdown"`.**
+  A reset reboots the MCU, which re-runs the entire encoder-alignment sequence (`Encoder_X_Align` in `Src/util.c`), so the motor physically recalibrates on every debug read. It also discards any parameter that was patched into RAM.
+  - Wrong: `openocd ... -c "init" -c "halt" -c "mdw 0x200000F4 1" -c "reset run" -c "shutdown"`
+  - Right: `openocd ... -c "init" -c "halt" -c "mdw 0x200000F4 1" -c "resume" -c "shutdown"`
+- Likewise avoid `STM32_Programmer_CLI -c port=SWD mode=UR` for routine reads: connect-under-reset asserts reset and also forces recalibration. Reserve it for recovering a blank or wedged chip after a failed erase.
+- Halting the core freezes the PWM timers while the bridge may still be energised and the current-loop ISR is stopped. Halt only when the motor is idle, and tell the user before halting a spinning motor.
+- Live tuning without a reflash is supported by writing parameters into RAM (`-c "mww <addr> <value>"`). Remember that `util.c` rewrites every parameter at init, so a RAM patch survives only until the next reset or power cycle - never assume it persisted without reading it back in a fresh session.

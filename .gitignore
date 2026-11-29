@@ -9,3 +9,11 @@ MDK-ARM/RTE/
 MDK-ARM/*.uvguix.*
 build/
 firmware.map
+.github/instructions/copilot-instructions.md
+backup_config_setups/platformio_48V_delta.ini
+.github/instructions/copilot-instructions.md
+
+# --- session artifacts: on-disk backups, MCU-viewer project files, unused codegen leftover ---
+backup_*/
+tools/*.mcuv
+Inc/rtmodel.h
